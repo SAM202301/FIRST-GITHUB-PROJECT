@@ -5,7 +5,7 @@
 
    RELEASING: bump APP_VERSION here, VERSION in sw.js and "version" in
    version.json (all three must match). */
-const APP_VERSION = '1.1.0';
+const APP_VERSION = '1.1.1';
 const DEFAULT_REPO = 'SAM202301/application-agents';
 const LS = { token: 'apply.token', repo: 'apply.repo', cache: 'apply.cache', theme: 'apply.theme' };
 const OPEN = ['ready', 'approved', 'to_verify'];
@@ -259,14 +259,19 @@ function renderSetup() {
     <div class="ttl">Connect your private repository</div>
     <p class="note">Your applications stay private in <b>${esc(repo())}</b>. This app needs a GitHub key to read them. The key is saved only on this phone.</p>
     <ol class="steps">
-      <li>Open <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">GitHub → New fine-grained token</a> (sign in if asked).</li>
-      <li><b>Token name:</b> Apply app. <b>Expiration:</b> 1 year.</li>
-      <li><b>Repository access:</b> Only select repositories → <b>application-agents</b>.</li>
-      <li><b>Permissions → Repository → Contents:</b> Read and write.</li>
-      <li>Tap <b>Generate token</b>, copy it, and paste it below.</li>
+      <li>Open this in your phone's <b>browser</b> (not the GitHub app) and sign in to GitHub if asked:<br>
+        <a class="btn" style="display:block;text-align:center;text-decoration:none;margin-top:8px" target="_blank" rel="noopener"
+          href="https://github.com/settings/personal-access-tokens/new?name=Apply+app&description=Phone+app+for+application-agents&expires_in=366&contents=write">Create my key on GitHub</a></li>
+      <li>The name, expiry and permission are already filled in. Under <b>Repository access</b>, tap <b>Only select repositories</b> and choose <b>application-agents</b>.</li>
+      <li>Scroll down, tap <b>Generate token</b> (GitHub may ask for your password or a code first), then tap the copy icon next to the key.</li>
+      <li>Come back here and paste it below.</li>
     </ol>
+    <details class="note" style="margin:8px 0"><summary><b>Didn't work? Use the simpler key</b></summary>
+      <p>Open <a target="_blank" rel="noopener" href="https://github.com/settings/tokens/new?scopes=repo&description=Apply+app">GitHub → classic token (pre-filled)</a>, set <b>Expiration</b> to 1 year, scroll down, tap <b>Generate token</b>, copy it and paste it below. It's simpler but can reach all your repositories, so keep it private.</p>
+      <p>GitHub only shows a key once. If you lost it, just make a new one.</p>
+    </details>
     <label class="field" for="tok">GitHub key</label>
-    <input class="inp" id="tok" type="password" autocomplete="off" placeholder="github_pat_…">
+    <input class="inp" id="tok" type="password" autocomplete="off" placeholder="github_pat_… or ghp_…" autocapitalize="off" autocorrect="off" spellcheck="false">
     <div id="setup-msg"></div>
     <div class="btns"><button class="btn full" id="connect">Connect</button></div>
   </div>`;

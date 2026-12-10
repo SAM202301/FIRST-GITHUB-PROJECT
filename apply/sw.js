@@ -4,7 +4,7 @@
 
    RELEASING: bump VERSION here, APP_VERSION in app.js and "version" in
    version.json (all three must match). */
-const VERSION = '1.1.0';
+const VERSION = '1.1.1';
 const CACHE = 'apply-' + VERSION;
 const FILES = [
   './', 'index.html', 'styles.css', 'app.js', 'manifest.webmanifest',
