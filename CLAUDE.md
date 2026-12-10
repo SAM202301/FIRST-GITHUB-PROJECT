@@ -27,3 +27,17 @@ only ever fires on the first run of that code, so leave the flag logic intact.
 
 User data lives only in the phone's localStorage (`habits.v1`); never change
 its shape without migrating existing data in `load()`.
+
+## Apply app (`apply/`)
+
+A second, separate app served at
+https://sam202301.github.io/FIRST-GITHUB-PROJECT/apply/ — the phone dashboard
+for the study and work agents in the private repo `SAM202301/application-agents`.
+
+- It has its own service worker scoped to `apply/`; don't touch the Habits
+  files when changing it (and vice versa).
+- **No personal data in this public repo.** The app reads and writes the
+  private repo's `tracker/*.json`, `tracker/runs.log` and `drafts/` through the
+  GitHub API with a token kept only in the phone's localStorage (`apply.token`).
+- Releasing: bump `APP_VERSION` in `apply/app.js`, `VERSION` in `apply/sw.js`
+  and `"version"` in `apply/version.json` together, with a one-sentence `"notes"`.
