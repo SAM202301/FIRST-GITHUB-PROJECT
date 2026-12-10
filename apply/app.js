@@ -5,9 +5,9 @@
 
    RELEASING: bump APP_VERSION here, VERSION in sw.js and "version" in
    version.json (all three must match). */
-const APP_VERSION = '1.1.1';
+const APP_VERSION = '1.2.0';
 const DEFAULT_REPO = 'SAM202301/application-agents';
-const LS = { token: 'apply.token', repo: 'apply.repo', cache: 'apply.cache', theme: 'apply.theme' };
+const LS = { token: 'apply.token', repo: 'apply.repo', cache: 'apply.cache', theme: 'apply.theme', gclient: 'apply.gclient', gtoken: 'apply.gtoken', gstate: 'apply.gstate' };
 const OPEN = ['ready', 'approved', 'to_verify'];
 const STATUS_LABEL = {
   ready: 'Ready for review', approved: 'Approved', to_verify: 'To check',
@@ -15,7 +15,7 @@ const STATUS_LABEL = {
 };
 
 const state = {
-  tab: 'home', opps: [], actions: [], runs: [], schedule: null, syncedAt: null,
+  tab: 'home', opps: [], actions: [], runs: [], schedule: null, syncedAt: null, inbox: null, inboxAt: null,
   filter: { study: 'open', work: 'open' }, showDone: false, loading: false, error: null,
 };
 
@@ -101,7 +101,7 @@ function parseRuns(text) {
   }).reverse();
 }
 function saveCache() {
-  localStorage.setItem(LS.cache, JSON.stringify({ opps: state.opps, actions: state.actions, runs: state.runs, schedule: state.schedule, syncedAt: state.syncedAt }));
+  localStorage.setItem(LS.cache, JSON.stringify({ opps: state.opps, actions: state.actions, runs: state.runs, schedule: state.schedule, syncedAt: state.syncedAt, inbox: state.inbox, inboxAt: state.inboxAt }));
 }
 function loadCache() {
   try { Object.assign(state, JSON.parse(localStorage.getItem(LS.cache)) || {}); } catch { }
@@ -119,6 +119,7 @@ async function sync(quiet) {
     state.runs = parseRuns(r?.text);
     state.schedule = s ? JSON.parse(s.text) : null;
     state.syncedAt = Date.now(); state.error = null;
+    if (gToken()) await syncInbox().catch(() => { });
     saveCache();
     if (!quiet) toast('Up to date');
   } catch (e) {
@@ -326,6 +327,7 @@ function renderHome() {
       <button class="stat" data-go="study:applied"><b>${applied.length}</b><span>Applied</span></button>
     </div>
     ${urgentActs.length ? `<h2 class="section">Do next</h2>${urgentActs.map(actionRow).join('')}` : ''}
+    ${inboxSection()}
     <h2 class="section">Upcoming deadlines</h2>
     ${upcoming.length ? upcoming.map(oppCard).join('') : '<div class="card note">No open deadlines yet.</div>'}
     <h2 class="section">Your agents</h2>
@@ -374,6 +376,25 @@ function renderSettings() {
     <div class="card"><div class="ttl">Connection</div>
       <dl class="kv"><dt>Repository</dt><dd>${esc(repo())}</dd><dt>Last sync</dt><dd>${ago(state.syncedAt)}</dd><dt>Status</dt><dd>${state.error ? esc(state.error) : 'Connected ✓'}</dd></dl>
       <div class="btns"><button class="btn secondary" id="s-sync">Sync now</button><button class="btn ghost" id="s-key">Replace key</button></div></div>
+    <div class="card"><div class="ttl">Gmail</div>
+      <dl class="kv"><dt>Status</dt><dd>${gToken() ? 'Connected ✓ (renews with one tap after an hour)' : localStorage.getItem(LS.gclient) ? 'Not connected right now' : 'Not set up yet'}</dd></dl>
+      <label class="field" for="s-gcid">Google client ID</label>
+      <input class="inp" id="s-gcid" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="…apps.googleusercontent.com" value="${esc(localStorage.getItem(LS.gclient) || '')}">
+      <div class="btns">${gToken() ? '<button class="btn ghost" id="s-gout">Disconnect</button><button class="btn secondary" id="s-gsync">Check mail</button>' : '<button class="btn full" id="s-gin">Connect Gmail</button>'}</div>
+      <details class="note" style="margin-top:12px"><summary><b>How to set up (once, about 10 minutes, easier on a computer)</b></summary>
+        <ol class="steps">
+          <li>Open <a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener">Google Cloud → New project</a>, signed in with the Gmail you apply from. Name it <b>Apply</b> and tap <b>Create</b>.</li>
+          <li>Open <a href="https://console.cloud.google.com/apis/library/gmail.googleapis.com" target="_blank" rel="noopener">Gmail API</a> (project Apply selected) and tap <b>Enable</b>.</li>
+          <li>Open <a href="https://console.cloud.google.com/auth/overview" target="_blank" rel="noopener">Google Auth Platform</a> → <b>Get started</b>. App name <b>Apply</b>, your email as support email, Audience <b>External</b>, your email as contact, agree, <b>Create</b>.</li>
+          <li>Go to <a href="https://console.cloud.google.com/auth/audience" target="_blank" rel="noopener">Audience</a> → <b>Test users</b> → <b>Add users</b> → add your own Gmail address → <b>Save</b>. Leave the app in <b>Testing</b>.</li>
+          <li>Go to <a href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noopener">Clients</a> → <b>Create client</b> → type <b>Web application</b>, name <b>Apply</b>.<br>
+            Authorised JavaScript origins: <code>https://sam202301.github.io</code><br>
+            Authorised redirect URIs: <code>${esc(APP_URL())}</code><br>Tap <b>Create</b>.</li>
+          <li>Copy the <b>Client ID</b> (ends in <code>.apps.googleusercontent.com</code>), paste it above, and tap <b>Connect Gmail</b>.</li>
+          <li>Google will say <i>"Google hasn't verified this app"</i>. That's expected, because it's your own private app: tap <b>Continue</b>, then allow access.</li>
+        </ol>
+        <p>The app asks only to read your mail and to write and send emails. The connection stays on this phone; nothing goes to Claude or anyone else.</p>
+      </details></div>
     <div class="card"><div class="ttl">Appearance</div>
       <label class="field" for="s-theme">Theme</label>
       <select class="inp" id="s-theme">${['auto', 'light', 'dark'].map(t => `<option ${t === theme ? 'selected' : ''} value="${t}">${t[0].toUpperCase() + t.slice(1)}</option>`).join('')}</select></div>
@@ -383,6 +404,11 @@ function renderSettings() {
       <dl class="kv"><dt>Version</dt><dd>${APP_VERSION}</dd></dl>
       <div class="btns"><button class="btn ghost" id="s-upd">Check for update</button><button class="btn danger" id="s-forget">Forget this phone</button></div></div>`;
   $('#s-sync').onclick = () => sync();
+  const saveCid = () => { const v = $('#s-gcid').value.trim(); if (v) localStorage.setItem(LS.gclient, v); else localStorage.removeItem(LS.gclient); return v; };
+  $('#s-gcid').onchange = saveCid;
+  const gin = $('#s-gin'); if (gin) gin.onclick = () => { if (!saveCid()) return toast('Paste your Google client ID first'); gConnect(); };
+  const gout = $('#s-gout'); if (gout) gout.onclick = () => { localStorage.removeItem(LS.gtoken); state.inbox = null; saveCache(); render(); toast('Gmail disconnected'); };
+  const gs = $('#s-gsync'); if (gs) gs.onclick = () => syncInbox().then(() => { saveCache(); toast('Mail checked'); }, e => toast('Could not check mail: ' + e.message));
   $('#s-key').onclick = () => { localStorage.removeItem(LS.token); render(); };
   $('#s-theme').onchange = e => { localStorage.setItem(LS.theme, e.target.value); applyTheme(); };
   $('#s-upd').onclick = () => checkUpdate(true);
@@ -419,10 +445,12 @@ function openOpp(id) {
   const q = encodeURIComponent;
   const emailBlock = em ? `<div class="card" style="background:var(--bg);box-shadow:none;margin-top:12px">
       <div class="ttl">Email application</div>
-      <div class="sub">To ${esc(em.to)} · “${esc(em.subject)}”. Nothing is sent until you press Send in Gmail.</div>
+      <div class="sub">To ${esc(em.to)} · “${esc(em.subject)}”. Nothing is sent until you press Send.</div>
       <div class="btns" style="grid-template-columns:1fr">
-        <a class="btn" style="text-align:center;text-decoration:none" href="googlegmail://co?to=${q(em.to)}&subject=${q(em.subject)}&body=${q(em.body)}">Open in Gmail app</a>
-        <a class="btn secondary" style="text-align:center;text-decoration:none" target="_blank" rel="noopener" href="https://mail.google.com/mail/?view=cm&fs=1&to=${q(em.to)}&su=${q(em.subject)}&body=${q(em.body)}">Open Gmail in browser</a>
+        <button class="btn" id="compose-btn">${o.sent_at ? 'Send again with Gmail' : 'Review &amp; send with Gmail'}</button>
+        ${o.sent_at ? `<div class="okbox">Sent from the app on ${fmtDate(o.sent_at)}.</div>` : ''}
+        <a class="btn secondary" style="text-align:center;text-decoration:none" href="googlegmail://co?to=${q(em.to)}&subject=${q(em.subject)}&body=${q(em.body)}">Open in Gmail app instead</a>
+        <a class="btn ghost" style="text-align:center;text-decoration:none" target="_blank" rel="noopener" href="https://mail.google.com/mail/?view=cm&fs=1&to=${q(em.to)}&su=${q(em.subject)}&body=${q(em.body)}">Open Gmail in browser</a>
         ${em.attachment ? `<button class="btn ghost" id="get-cv">Save CV to attach</button>` : ''}
       </div></div>` : '';
   const btn = (s, label, cls = '') => `<button class="btn ${cls}" data-set="${s}">${label}</button>`;
@@ -456,6 +484,7 @@ function openOpp(id) {
     document.querySelectorAll('[data-set]').forEach(b => b.onclick = () => setStatus(o.id, b.dataset.set, $('#o-note').value.trim() || undefined));
     $('#o-save-note').onclick = () => saveNote(o.id, $('#o-note').value.trim());
     const cvBtn = $('#get-cv'); if (cvBtn) cvBtn.onclick = () => saveAttachment(em.attachment, cvBtn);
+    const cmp = $('#compose-btn'); if (cmp) cmp.onclick = () => openCompose(o);
     if (!o.draft) return;
     const box = $('#draft'); const key = 'apply.draft.' + o.draft;
     let md = null;
@@ -488,8 +517,163 @@ async function saveAttachment(path, button) {
   button.disabled = false; button.textContent = 'Save CV to attach';
 }
 
+/* ---------- Gmail (the owner's own Google client ID, set in Settings) ----------
+   Uses Google's redirect sign-in (works inside a home-screen app, where pop-ups
+   don't). Access lasts about an hour; after that one tap reconnects. Nothing
+   is sent without the owner tapping Send and confirming. */
+const G_SCOPES = 'https://www.googleapis.com/auth/gmail.compose https://www.googleapis.com/auth/gmail.readonly';
+const APP_URL = () => new URL('./', location.href).href;
+function gToken() {
+  try { const t = JSON.parse(localStorage.getItem(LS.gtoken)); return t && t.exp > Date.now() + 60e3 ? t.token : null; } catch { return null; }
+}
+function gConnect(back) {
+  const cid = (localStorage.getItem(LS.gclient) || '').trim();
+  if (!cid) { closeSheet(); state.tab = 'settings'; render(); return toast('First add your Google client ID (see "How to set up")'); }
+  const st = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
+  localStorage.setItem(LS.gstate, JSON.stringify({ st, tab: state.tab, ...(back || {}) }));
+  location.href = 'https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({
+    client_id: cid, redirect_uri: APP_URL(), response_type: 'token', scope: G_SCOPES, state: st, include_granted_scopes: 'true',
+  });
+}
+function gHandleRedirect() {
+  if (!/(access_token|error)=/.test(location.hash)) return null;
+  const p = new URLSearchParams(location.hash.slice(1));
+  history.replaceState(null, '', location.pathname + location.search);
+  let saved = {}; try { saved = JSON.parse(localStorage.getItem(LS.gstate)) || {}; } catch { }
+  localStorage.removeItem(LS.gstate);
+  if (saved.tab) state.tab = saved.tab;
+  if (p.get('error')) { setTimeout(() => toast('Gmail not connected (' + p.get('error') + ')'), 300); return null; }
+  if (!saved.st || p.get('state') !== saved.st) { setTimeout(() => toast('Gmail sign-in check failed. Please try again.'), 300); return null; }
+  localStorage.setItem(LS.gtoken, JSON.stringify({ token: p.get('access_token'), exp: Date.now() + (+p.get('expires_in') || 3600) * 1000 }));
+  setTimeout(() => toast('Gmail connected ✓'), 300);
+  return saved;
+}
+async function gm(path, opts = {}) {
+  const t = gToken();
+  if (!t) { const e = new Error('Gmail is not connected'); e.status = 401; throw e; }
+  const r = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/' + path, {
+    ...opts, headers: { Authorization: 'Bearer ' + t, 'Content-Type': 'application/json', ...(opts.headers || {}) },
+  });
+  if (r.status === 401) localStorage.removeItem(LS.gtoken);
+  if (!r.ok) { const e = new Error('Gmail ' + r.status); e.status = r.status; throw e; }
+  return r.json();
+}
+const b64url = s => s.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+function bytesB64(bytes) { let bin = ''; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); return btoa(bin); }
+function buildMime({ to, subject, body, file }) {
+  const wrap = x => x.replace(/.{76}/g, '$&\r\n');
+  const head = [`To: ${to.replace(/[\r\n]/g, '')}`, `Subject: =?UTF-8?B?${b64enc(subject.replace(/[\r\n]/g, ' '))}?=`, 'MIME-Version: 1.0'];
+  const text = ['Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', wrap(b64enc(body))];
+  let lines;
+  if (!file) lines = [...head, ...text];
+  else {
+    const bnd = 'apply' + Date.now().toString(36);
+    lines = [...head, `Content-Type: multipart/mixed; boundary="${bnd}"`, '', `--${bnd}`, ...text, `--${bnd}`,
+      `Content-Type: application/pdf; name="${file.name}"`, `Content-Disposition: attachment; filename="${file.name}"`,
+      'Content-Transfer-Encoding: base64', '', wrap(bytesB64(file.bytes)), `--${bnd}--`];
+  }
+  return b64url(b64enc(lines.join('\r\n')));
+}
+async function repoBytes(path) {
+  const j = await (await gh('contents/' + encPath(path))).json();
+  return { name: path.split('/').pop(), bytes: Uint8Array.from(atob(j.content.replace(/\s/g, '')), c => c.charCodeAt(0)) };
+}
+
+function openCompose(o) {
+  const em = o.email;
+  if (!gToken()) {
+    return openSheet(`<h2>Connect Gmail</h2>
+      <p class="note">To send from the app, Apply needs to connect to your Gmail. Google will ask you to sign in and allow it. This lasts about an hour, then one tap reconnects.</p>
+      <div class="btns"><button class="btn full" id="g-go">Connect Gmail</button></div>`, () => { $('#g-go').onclick = () => gConnect({ compose: o.id }); });
+  }
+  openSheet(`<h2>Review email</h2>
+    <label class="field" for="c-to">To</label><input class="inp" id="c-to" type="email" value="${esc(em.to)}">
+    <label class="field" for="c-sub">Subject</label><input class="inp" id="c-sub" value="${esc(em.subject)}">
+    <label class="field" for="c-body">Message</label><textarea class="inp" id="c-body" style="min-height:260px">${esc(em.body)}</textarea>
+    ${/\[NEEDS:/.test(em.body) ? '<div class="warnbox">This message still has <b>[NEEDS: …]</b> gaps. Fill them in before sending.</div>' : ''}
+    ${em.attachment ? `<label class="check" style="margin-top:12px"><input type="checkbox" id="c-att" checked><span class="grow">📎 Attach <b>${esc(em.attachment.split('/').pop())}</b></span></label>` : ''}
+    <div class="btns"><button class="btn" id="c-send">Send now</button><button class="btn secondary" id="c-draft">Save to Gmail Drafts</button></div>
+    <p class="note">Sent from your own Gmail. A copy appears in your Sent folder.</p>`, () => {
+    const go = async kind => {
+      const to = $('#c-to').value.trim(), subject = $('#c-sub').value.trim(), body = $('#c-body').value;
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(to)) return toast('Check the email address');
+      if (kind === 'send' && /\[NEEDS:/.test(body) && !confirm('The message still has [NEEDS: …] gaps. Send anyway?')) return;
+      if (kind === 'send' && !confirm(`Send this email to ${to} now?`)) return;
+      document.querySelectorAll('#c-send,#c-draft').forEach(b => b.disabled = true);
+      toast(kind === 'send' ? 'Sending…' : 'Saving…');
+      try {
+        const file = $('#c-att')?.checked ? await repoBytes(em.attachment) : null;
+        const raw = buildMime({ to, subject, body, file });
+        if (kind === 'send') {
+          const m = await gm('messages/send', { method: 'POST', body: JSON.stringify({ raw }) });
+          closeSheet(); toast('Sent ✓');
+          await markSent(o.id, m.id);
+        } else {
+          const d = await gm('drafts', { method: 'POST', body: JSON.stringify({ message: { raw } }) });
+          closeSheet(); toast('Saved in Gmail Drafts ✓');
+          await updateJson('tracker/opportunities.json', l => { const x = l.find(y => y.id === o.id); if (x) x.gmail_draft_url = 'https://mail.google.com/mail/u/0/#drafts?compose=' + d.message.id; return l; }, `owner: saved Gmail draft for ${o.id}`).catch(() => { });
+        }
+      } catch (e) {
+        document.querySelectorAll('#c-send,#c-draft').forEach(b => b.disabled = false);
+        if (e.status === 401) { toast('Gmail connection expired'); gConnect({ compose: o.id }); }
+        else toast('Not sent: ' + e.message);
+      }
+    };
+    $('#c-send').onclick = () => go('send');
+    $('#c-draft').onclick = () => go('draft');
+  });
+}
+async function markSent(id, msgId) {
+  const opp = state.opps.find(x => x.id === id);
+  const patch = { status: 'applied', owner_status: true, sent_at: todayISO(), gmail_message_id: msgId, updated: todayISO() };
+  if (opp) Object.assign(opp, patch);
+  render();
+  try { await updateJson('tracker/opportunities.json', l => { const x = l.find(y => y.id === id); if (x) Object.assign(x, patch); return l; }, `owner: emailed application ${id}`); saveCache(); }
+  catch (e) { toast('Sent, but the tracker was not updated: ' + e.message); }
+}
+
+/* Inbox: recent mail from the organisations being applied to, plus anything
+   that looks like an admissions, scholarship or job reply. */
+function orgDomains() {
+  const out = new Set();
+  for (const o of state.opps) {
+    if (['rejected', 'closed'].includes(o.status)) continue;
+    const add = h => { if (!h) return; const p = h.toLowerCase().replace(/^www\./, '').split('.'); const two = /^(ac|co|gov|org|edu)$/.test(p[p.length - 2]); out.add(p.slice(two ? -3 : -2).join('.')); };
+    if (o.email?.to) add(o.email.to.split('@')[1]);
+    try { if (o.official_url) add(new URL(o.official_url).hostname); } catch { }
+  }
+  ['jobs.workable.com', 'opentrain.ai', 'talent.com', 'google.com', 'github.com'].forEach(d => out.delete(d.split('.').slice(-2).join('.')));
+  return [...out].slice(0, 25);
+}
+async function syncInbox() {
+  const doms = orgDomains();
+  const words = 'subject:(scholarship OR admission OR admissions OR erasmus OR studentship OR interview OR offer OR "your application" OR applicant OR stipendium)';
+  const q = `newer_than:60d -from:me -category:promotions (${doms.length ? `{${doms.map(d => 'from:' + d).join(' ')}} OR ` : ''}${words})`;
+  const list = await gm('messages?maxResults=12&q=' + encodeURIComponent(q));
+  const msgs = await Promise.all((list.messages || []).map(m =>
+    gm(`messages/${m.id}?format=metadata&metadataHeaders=From&metadataHeaders=Subject&metadataHeaders=Date`)));
+  state.inbox = msgs.map(m => {
+    const h = n => (m.payload.headers.find(x => x.name.toLowerCase() === n) || {}).value || '';
+    return { id: m.id, thread: m.threadId, from: h('from').replace(/<.*>/, '').replace(/"/g, '').trim() || h('from'), subject: h('subject'), date: +m.internalDate, snippet: m.snippet, unread: (m.labelIds || []).includes('UNREAD') };
+  });
+  state.inboxAt = Date.now();
+}
+function mailRow(m) {
+  return `<a class="card tap" style="display:block;text-decoration:none;color:inherit" target="_blank" rel="noopener" href="https://mail.google.com/mail/u/0/#all/${esc(m.thread)}">
+    <div class="row"><div class="grow"><div class="ttl clip" style="${m.unread ? '' : 'font-weight:500'}">${m.unread ? '● ' : ''}${esc(m.subject || '(no subject)')}</div>
+    <div class="sub">${esc(m.from)} · ${new Date(m.date).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}</div>
+    <div class="sub clip">${esc(m.snippet).replace(/&amp;#39;/g, "'")}</div></div></div></a>`;
+}
+function inboxSection() {
+  if (!localStorage.getItem(LS.gclient)) return '';
+  if (!gToken()) return `<h2 class="section">Gmail updates</h2><div class="card"><div class="row"><div class="grow"><div class="ttl">Gmail not connected</div><div class="sub">${state.inbox ? 'Showing what was saved last time. ' : ''}Reconnect to check for replies.</div></div><button class="btn secondary" style="width:auto" data-gconnect>Connect</button></div></div>${(state.inbox || []).slice(0, 3).map(mailRow).join('')}`;
+  const items = state.inbox || [];
+  return `<h2 class="section">Gmail updates</h2>${items.length ? items.slice(0, 5).map(mailRow).join('') : '<div class="card note">No replies from universities, funders or employers in the last 60 days yet.</div>'}`;
+}
+
 /* ---------- events ---------- */
 document.addEventListener('click', e => {
+  if (e.target.closest('[data-gconnect]')) return gConnect();
   const t = e.target.closest('[data-tab],[data-opp],[data-filter],[data-go],[data-close]');
   if (!t) return;
   if (t.dataset.close !== undefined) return closeSheet();
@@ -545,6 +729,8 @@ if ('serviceWorker' in navigator) {
 
 applyTheme();
 loadCache();
+const gBack = gHandleRedirect();
 render();
+if (gBack?.compose && token()) { const o = state.opps.find(x => x.id === gBack.compose); if (o) openCompose(o); }
 if (token()) sync(true);
 checkUpdate();
