@@ -5,7 +5,7 @@
 
    RELEASING: bump APP_VERSION here, VERSION in sw.js and "version" in
    version.json (all three must match). */
-const APP_VERSION = '1.0.0';
+const APP_VERSION = '1.1.0';
 const DEFAULT_REPO = 'SAM202301/application-agents';
 const LS = { token: 'apply.token', repo: 'apply.repo', cache: 'apply.cache', theme: 'apply.theme' };
 const OPEN = ['ready', 'approved', 'to_verify'];
@@ -410,6 +410,16 @@ function openOpp(id) {
   const n = daysLeft(o.deadline);
   const links = [['Official page', o.official_url], ['Apply here', o.apply_url !== o.official_url ? o.apply_url : null], ['Open Gmail draft', o.gmail_draft_url]]
     .filter(([, u]) => safeUrl(u)).map(([t, u]) => `<a class="btn secondary" href="${esc(u)}" target="_blank" rel="noopener" style="display:block;text-align:center;text-decoration:none">${t}</a>`).join('');
+  const em = o.email && /@/.test(o.email.to || '') ? o.email : null;
+  const q = encodeURIComponent;
+  const emailBlock = em ? `<div class="card" style="background:var(--bg);box-shadow:none;margin-top:12px">
+      <div class="ttl">Email application</div>
+      <div class="sub">To ${esc(em.to)} · “${esc(em.subject)}”. Nothing is sent until you press Send in Gmail.</div>
+      <div class="btns" style="grid-template-columns:1fr">
+        <a class="btn" style="text-align:center;text-decoration:none" href="googlegmail://co?to=${q(em.to)}&subject=${q(em.subject)}&body=${q(em.body)}">Open in Gmail app</a>
+        <a class="btn secondary" style="text-align:center;text-decoration:none" target="_blank" rel="noopener" href="https://mail.google.com/mail/?view=cm&fs=1&to=${q(em.to)}&su=${q(em.subject)}&body=${q(em.body)}">Open Gmail in browser</a>
+        ${em.attachment ? `<button class="btn ghost" id="get-cv">Save CV to attach</button>` : ''}
+      </div></div>` : '';
   const btn = (s, label, cls = '') => `<button class="btn ${cls}" data-set="${s}">${label}</button>`;
   const actions = {
     ready: btn('approved', 'Approve') + btn('rejected', 'Reject', 'danger') + btn('applied', 'I applied', 'secondary full'),
@@ -427,11 +437,12 @@ function openOpp(id) {
       <dt>Where</dt><dd>${esc(o.country)}</dd>
       <dt>${o.agent === 'work' ? 'Pay' : 'Funding'}</dt><dd>${esc(o.funding_or_pay)}</dd>
       <dt>Deadline</dt><dd>${fmtDate(o.deadline)}${n != null && n >= 0 ? ` · <b class="due ${urgency(n)}">${n} days left</b>` : ''}</dd>
-      <dt>How</dt><dd>${esc({ portal: 'Online portal (you submit)', email: 'By email (Gmail draft)', platform: 'Sign up on platform (you)' }[o.apply_method] || o.apply_method)}</dd>
+      <dt>How</dt><dd>${esc({ portal: 'Online portal (you submit)', email: 'By email (you press Send)', platform: 'Sign up on platform (you)' }[o.apply_method] || o.apply_method)}</dd>
     </dl>
     <div class="${o.status === 'rejected' || o.status === 'closed' ? 'warnbox' : 'okbox'}">${esc(o.reason)}</div>
     ${(o.missing || []).length ? `<div class="ttl" style="margin-top:12px">Still missing</div><ul class="steps">${o.missing.map(m => `<li>${esc(m)}</li>`).join('')}</ul>` : ''}
     ${actions ? `<div class="btns">${actions}</div>` : ''}
+    ${emailBlock}
     ${links ? `<div class="btns" style="grid-template-columns:1fr">${links}</div>` : ''}
     <label class="field" for="o-note">Note for the agent (e.g. "make the letter shorter")</label>
     <textarea class="inp" id="o-note">${esc(o.owner_note || '')}</textarea>
@@ -439,6 +450,7 @@ function openOpp(id) {
     ${o.draft ? '<div id="draft" class="md"><p class="note">Loading draft…</p></div>' : ''}`, async () => {
     document.querySelectorAll('[data-set]').forEach(b => b.onclick = () => setStatus(o.id, b.dataset.set, $('#o-note').value.trim() || undefined));
     $('#o-save-note').onclick = () => saveNote(o.id, $('#o-note').value.trim());
+    const cvBtn = $('#get-cv'); if (cvBtn) cvBtn.onclick = () => saveAttachment(em.attachment, cvBtn);
     if (!o.draft) return;
     const box = $('#draft'); const key = 'apply.draft.' + o.draft;
     let md = null;
@@ -451,6 +463,24 @@ function openOpp(id) {
     const cb = $('#copy-letter');
     if (cb) cb.onclick = () => navigator.clipboard.writeText(letter).then(() => toast('Letter copied'), () => toast('Copy failed'));
   });
+}
+
+/* The CV lives in the private repo; fetch it and hand it to the phone's share
+   sheet (Save to Files, or share straight into Gmail) so it can be attached. */
+async function saveAttachment(path, button) {
+  button.disabled = true; button.textContent = 'Getting file…';
+  try {
+    const j = await (await gh('contents/' + encPath(path))).json();
+    const bytes = Uint8Array.from(atob(j.content.replace(/\s/g, '')), c => c.charCodeAt(0));
+    const name = path.split('/').pop();
+    const file = new File([bytes], name, { type: 'application/pdf' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file] });
+    else {
+      const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name;
+      document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    }
+  } catch (e) { if (e.name !== 'AbortError') toast('Could not get the file: ' + e.message); }
+  button.disabled = false; button.textContent = 'Save CV to attach';
 }
 
 /* ---------- events ---------- */

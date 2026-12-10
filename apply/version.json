@@ -1,4 +1,4 @@
 {
-  "version": "1.0.0",
-  "notes": "First version of Apply: dashboard, study and work lists, and your actions."
+  "version": "1.1.0",
+  "notes": "Email applications now open in Gmail with everything filled in, and you can save your CV to attach it."
 }
