@@ -5,7 +5,7 @@
 
    RELEASING: bump APP_VERSION here, VERSION in sw.js and "version" in
    version.json (all three must match). */
-const APP_VERSION = '1.2.0';
+const APP_VERSION = '1.2.1';
 const DEFAULT_REPO = 'SAM202301/application-agents';
 const LS = { token: 'apply.token', repo: 'apply.repo', cache: 'apply.cache', theme: 'apply.theme', gclient: 'apply.gclient', gtoken: 'apply.gtoken', gstate: 'apply.gstate' };
 const OPEN = ['ready', 'approved', 'to_verify'];
@@ -307,7 +307,7 @@ function renderHome() {
   const sched = state.schedule?.agents || [];
   const agentCard = key => {
     const entry = sched.find(s => s.agent === key);
-    const last = state.runs.find(r => r.agent === key || r.agent.startsWith('setup'));
+    const last = state.runs.find(r => r.agent.toLowerCase().startsWith(key) || r.agent.startsWith('setup'));
     const found = state.opps.filter(o => o.agent === key);
     return `<div class="card"><div class="row"><div class="grow">
       <div class="ttl">${key === 'study' ? '🎓 Study agent' : '💼 Work agent'}</div>
